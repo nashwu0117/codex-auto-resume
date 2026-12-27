@@ -47,6 +47,8 @@ test('hitting the limit marks the conversation and holds later messages', async 
 test('q:del removes the newest message, or the numbered one', async (t) => {
   const { prompt, model, store } = setup(t);
   await model('failed');
+  store.enqueue('s1', '[https://x.com/a](https://x.com/a)\nlook\n');
+  assert.equal((await prompt('q:del')).reason, '已刪除：https://x.com/a look');
   for (const text of ['one', 'two', 'typo']) store.enqueue('s1', text);
   assert.equal((await prompt('q:del')).reason, '已刪除：typo');
   assert.equal((await prompt('q：del 2')).reason, '已刪除：one');

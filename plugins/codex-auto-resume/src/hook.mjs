@@ -44,8 +44,10 @@ async function currentUsage(store, limit) {
 
 // Everything waiting in one conversation, in the order and numbering q:list shows.
 function waiting(store, session, text) {
+  // The app writes links as [url](url); showing them once is easier to recognize.
+  const preview = (message) => message.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').trim().replace(/\s+/g, ' ').slice(0, 80);
   const items = store.queued(session).map((item) => ({
-    line: item.text.trim().replace(/\s+/g, ' ').slice(0, 80),
+    line: preview(item.text),
     remove: () => store.remove(item),
   }));
   if (store.isInterrupted(session)) {

@@ -50,10 +50,11 @@ const server = http.createServer((req, res) => {
 });
 const setLimited = (on) => {
   limited = on;
-  fs.writeFileSync(path.join(root, 'usage.json'), JSON.stringify({
+  fs.writeFileSync(path.join(root, 'usage.tmp'), JSON.stringify({
     ordinaryUsageAllowed: !on,
     rateLimits: { primary: { usedPercent: on ? 100 : 1, windowDurationMins: 300, resetsAt: Math.floor(Date.now() / 1000) + 3600 } },
   }));
+  fs.renameSync(path.join(root, 'usage.tmp'), path.join(root, 'usage.json'));
 };
 const received = (from = 0) => requests.slice(from).map((r) => r.text);
 

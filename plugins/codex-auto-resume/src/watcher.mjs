@@ -40,11 +40,15 @@ async function send(codex, session, text, origin) {
   return result.ok;
 }
 
+// Sends what was already waiting when usage was checked at `asked`. Anything newer may
+// mean the limit was hit again, so it waits for the next check.
 // Returns true when something is still waiting.
-async function deliver(codex, session) {
-  if (store.isInterrupted(session)) {
+async function deliver(codex, session, asked) {
+  const interruption = store.interruption(session);
+  if (interruption) {
+    if (interruption.at > asked) return true;
     const { count, at } = store.attempts(session);
-    const origin = store.interruptedOrigin(session);
+    const { origin } = interruption;
     if (count >= MAX_ATTEMPTS) {
       store.clearInterrupted(session);
       store.log(`stopped continuing ${session} after ${count} attempts without an answer`);
@@ -61,6 +65,7 @@ async function deliver(codex, session) {
     }
   }
   for (const item of store.queued(session)) {
+    if (item.at > asked) return true;
     if (!store.claim(item)) continue;
     if (!(await send(codex, session, item.text, item.origin))) {
       store.unclaim(item);
@@ -78,6 +83,7 @@ async function run() {
   let unknown = 0;
   while (store.sessions().length) {
     const codex = findCodex(store.limit()?.codex);
+    const asked = Date.now();
     const usage = await readUsage(codex);
     unknown = usage.allowed === null ? unknown + 1 : 0;
     if (usage.allowed !== null) {
@@ -92,7 +98,7 @@ async function run() {
       let waiting = false;
       for (const session of store.sessions()) {
         if ((failures.get(session) ?? 0) >= MAX_FAILURES) continue;
-        if (await deliver(codex, session)) waiting = true;
+        if (await deliver(codex, session, asked)) waiting = true;
       }
       if (!waiting) return forget(hitAt);
       await waitUntil(Date.now() + RETRY);

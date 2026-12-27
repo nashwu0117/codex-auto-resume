@@ -46,6 +46,19 @@ test('closed terminal conversations are opened in the background, app ones are n
   assert.equal(codex.serviceStarts(), 1);
 });
 
+test('a limit hit while usage was being checked is not mistaken for a reset', async (t) => {
+  const { codex, store, start } = setup(t);
+  codex.usage(true); codex.slowUsage();
+  store.enqueue('s1', 'earlier');
+  start();
+  await until(() => codex.reads() === 1);
+  await wait(200);
+  codex.usage(false);
+  store.markInterrupted('s2'); store.enqueue('s2', 'later');
+  await until(() => codex.reads() >= 3);
+  assert.deepEqual(codex.sent(), [['s1', 'earlier']]);
+});
+
 test('credits alone are never spent by the watcher', async (t) => {
   const { codex, store, start } = setup(t);
   codex.usage(false, { credits: true });

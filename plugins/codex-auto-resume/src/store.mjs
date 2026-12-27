@@ -72,7 +72,7 @@ export function openStore(dir) {
 
     // Conversations stopped in the middle of a task by the limit.
     markInterrupted(session, origin = 'app') { writeJson(interruptedFile(session), { origin, at: Date.now() }); },
-    interruptedOrigin: (session) => readJson(interruptedFile(session))?.origin,
+    interruption: (session) => readJson(interruptedFile(session)),
     clearInterrupted(session) {
       if (!fs.existsSync(interruptedFile(session))) return false;
       fs.rmSync(interruptedFile(session), { force: true });

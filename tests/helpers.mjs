@@ -36,7 +36,7 @@ if (process.argv[2] === 'queue') {
     const m = JSON.parse(l);
     if (m.id === undefined) return;
     const result = m.id === 0 ? {} : JSON.parse(fs.readFileSync(dir + '/usage.json'));
-    console.log(JSON.stringify({ id: m.id, result }));
+    setTimeout(() => console.log(JSON.stringify({ id: m.id, result })), m.id && fs.existsSync(dir + '/slow') ? 500 : 0);
   });
 }
 `, { mode: 0o755 });
@@ -55,6 +55,7 @@ if (process.argv[2] === 'queue') {
       }));
       fs.renameSync(`${file}.tmp`, file);
     },
+    slowUsage() { fs.writeFileSync(path.join(dir, 'slow'), ''); },
     breakQueue(on) { on ? fs.writeFileSync(path.join(dir, 'broken'), '') : fs.rmSync(path.join(dir, 'broken')); },
     sent: () => lines('sent.log').split('\n').filter(Boolean).map((l) => JSON.parse(l)),
     serviceStarts: () => lines('service.log').length,

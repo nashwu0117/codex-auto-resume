@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { isInteractive, parseUsage, readUsage } from '../plugins/codex-auto-resume/src/codex.mjs';
+import { originOf, parseUsage, readUsage } from '../plugins/codex-auto-resume/src/codex.mjs';
 import { messages, when } from '../plugins/codex-auto-resume/src/messages.mjs';
 import { fakeCodex, tmp } from './helpers.mjs';
 
@@ -37,16 +37,18 @@ test('readUsage talks to app-server and survives a missing binary', async () => 
   assert.equal((await readUsage(null)).allowed, null);
 });
 
-test('only conversations with a person typing count as interactive', () => {
+test('conversations are told apart by who started them', () => {
   const file = path.join(tmp(), 't.jsonl');
   const check = (payload) => {
     fs.writeFileSync(file, `${JSON.stringify({ type: 'session_meta', payload })}\n`);
-    return isInteractive(file);
+    return originOf(file);
   };
-  assert.equal(check({ originator: 'Codex Desktop', source: 'vscode' }), true);
-  assert.equal(check({ originator: 'codex_exec', source: 'exec' }), false);
-  assert.equal(check({ originator: 'codex_sdk_ts', source: 'exec' }), false);
-  assert.equal(isInteractive('/nope'), true);
+  assert.equal(check({ originator: 'Codex Desktop', source: 'vscode' }), 'app');
+  assert.equal(check({ originator: 'codex-tui', source: 'vscode' }), 'cli');
+  assert.equal(check({ originator: 'codex_exec', source: 'exec' }), 'script');
+  assert.equal(check({ originator: 'codex_sdk_ts', source: 'exec' }), 'script');
+  assert.equal(originOf('/nope'), 'app');
+  assert.equal(originOf(null), 'hidden');
 });
 
 test('times read naturally in both languages', () => {

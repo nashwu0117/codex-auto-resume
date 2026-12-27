@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { openStore } from '../plugins/codex-auto-resume/src/store.mjs';
-import { fakeCodex, killWatcher, runHook, tmp } from './helpers.mjs';
+import { fakeCodex, killWatcher, runHook, tmp, until } from './helpers.mjs';
 
 const LIMIT = 'You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro) or try again at 11:31 PM.';
 
@@ -11,7 +12,7 @@ function setup(t) {
   const data = tmp();
   const codex = fakeCodex();
   t.after(() => killWatcher(data));
-  const hook = (event, env) => runHook({ session_id: 's1', ...event }, { data, codex, env });
+  const hook = (event, env) => runHook({ session_id: 's1', transcript_path: '/not/written/yet', ...event }, { data, codex, env });
   return {
     data, codex, store: openStore(data), hook,
     prompt: (prompt, extra) => hook({ hook_event_name: 'UserPromptSubmit', prompt, ...extra }),
@@ -41,6 +42,41 @@ test('hitting the limit marks the conversation and holds later messages', async 
   assert.deepEqual(store.sessions(), []);
   assert.match((await prompt('q:list')).reason, /沒有排隊/);
   assert.equal((await prompt('still limited')).decision, 'block');
+});
+
+test('q:del removes the newest message, or the numbered one', async (t) => {
+  const { prompt, model, store } = setup(t);
+  await model('failed');
+  for (const text of ['one', 'two', 'typo']) store.enqueue('s1', text);
+  assert.equal((await prompt('q:del')).reason, '已刪除：typo');
+  assert.equal((await prompt('q：del 2')).reason, '已刪除：one');
+  assert.match((await prompt('q:del 9')).reason, /沒有第 9 則/);
+  assert.match((await prompt('q:del 0')).reason, /沒有第 0 則/);
+  assert.deepEqual(store.queued('s1').map((i) => i.text), ['two']);
+  assert.match((await prompt('q:del 1')).reason, /繼續中斷的任務/);
+  assert.equal(store.isInterrupted('s1'), false);
+  await prompt('q:del');
+  assert.match((await prompt('q:del')).reason, /沒有排隊/);
+});
+
+test("the app's own hidden requests are neither held nor continued", async (t) => {
+  const { prompt, model, store } = setup(t);
+  await model('failed', { transcript_path: null });
+  store.setLimit({ hitAt: 1 });
+  assert.equal(await prompt('This is an app-generated request', { transcript_path: null }), null);
+  assert.deepEqual(store.sessions(), []);
+});
+
+test('a watcher from an older version is replaced', async (t) => {
+  const { model, store, data } = setup(t);
+  const old = path.join(data, 'watcher.mjs');
+  fs.writeFileSync(old, 'setInterval(() => {}, 1000)');
+  const child = spawn(process.execPath, [old], { stdio: 'ignore' });
+  t.after(() => child.kill());
+  fs.writeFileSync(path.join(data, 'watcher.lock'), JSON.stringify({ pid: child.pid }));
+  await model('failed');
+  await until(() => store.watcher()?.version);
+  assert.notEqual(store.watcher().pid, child.pid);
 });
 
 test('two messages sent at the same moment are both kept', async (t) => {

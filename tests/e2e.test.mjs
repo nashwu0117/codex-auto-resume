@@ -75,8 +75,8 @@ class Client {
       this.#answers.set(id, (m) => (m.error ? reject(new Error(`${method}: ${m.error.message}`)) : resolve(m.result)));
     });
   }
-  async init() {
-    await this.call('initialize', { clientInfo: { name: 'e2e', title: 'e2e', version: '1' }, capabilities: { experimentalApi: true } });
+  async init(name = 'Codex Desktop') {
+    await this.call('initialize', { clientInfo: { name, title: name, version: '1' }, capabilities: { experimentalApi: true } });
     this.child.stdin.write('{"method":"initialized"}\n');
     return this;
   }
@@ -95,7 +95,7 @@ let app;
 test.before(async () => {
   fs.mkdirSync(home); fs.mkdirSync(work);
   fs.writeFileSync(shim, `#!/bin/sh
-if [ "$1" = queue ]; then exec "${real}" "$@"; fi
+if [ "$1" = queue ] || [ "$2" = daemon ]; then exec "${real}" "$@"; fi
 exec "${process.execPath}" "${root}/usage.cjs"
 `, { mode: 0o755 });
   fs.writeFileSync(path.join(root, 'usage.cjs'), `require('readline').createInterface({ input: process.stdin }).on('line', (l) => {
@@ -130,7 +130,12 @@ trust_level = "trusted"
   app = await new Client().init();
   assert.deepEqual((await app.hooks()).map((h) => h.trustStatus), ['trusted', 'trusted', 'trusted']);
 });
-test.after(() => { app?.child.kill(); killWatcher(data); server.close(); server.closeAllConnections?.(); });
+test.after(() => {
+  try { codex('app-server', 'daemon', 'stop'); } catch {}
+  app?.child.kill(); killWatcher(data);
+  server.close(); server.closeAllConnections?.();
+  fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+});
 
 test('limit, hold, reset, deliver', { timeout: 90_000 }, async () => {
   const main = await app.thread();
@@ -167,4 +172,31 @@ test('codex exec is never intercepted', { timeout: 60_000 }, async () => {
   exec.child.stdin.end();
   await assert.rejects(exec);
   assert.deepEqual(received(start), ['from a script']);
+});
+
+test('a closed terminal conversation still gets its messages', { timeout: 90_000 }, async () => {
+  setLimited(false);
+  const terminal = await new Client().init('codex-tui');
+  const thread = await terminal.thread();
+  await terminal.say(thread, 'hello');
+  setLimited(true);
+  await terminal.say(thread, 'big job');
+  await terminal.say(thread, 'held in terminal');
+  await terminal.say(thread, 'typo');
+  assert.match(JSON.stringify(await terminal.say(thread, 'q:del')), /已刪除：typo/);
+  terminal.child.kill();
+  await new Promise((r) => terminal.child.on('exit', r));
+  const start = requests.length;
+  setLimited(false);
+  await until(() => received(start).includes('held in terminal'), 40_000);
+  assert.ok(received(start).includes('繼續'));
+  assert.ok(!received(start).includes('typo'));
+});
+
+test('hidden app requests are not held', { timeout: 30_000 }, async () => {
+  setLimited(true);
+  const start = requests.length;
+  const { thread } = await app.call('thread/start', { cwd: work, ephemeral: true });
+  await app.say(thread.id, 'suggest a message');
+  assert.deepEqual(received(start), ['suggest a message']);
 });

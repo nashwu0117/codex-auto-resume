@@ -1,5 +1,6 @@
 // Waits in the background until usage is back, then delivers what was held.
-import { findCodex, queueMessage, readUsage } from './codex.mjs';
+import fs from 'node:fs';
+import { findCodex, queueMessage, readUsage, startService } from './codex.mjs';
 import { messages } from './messages.mjs';
 import { openStore } from './store.mjs';
 
@@ -11,8 +12,10 @@ const TICK = Math.min(10_000, RETRY);
 const MAX_ATTEMPTS = 3;
 const MAX_FAILURES = 5;
 
+const { version } = JSON.parse(fs.readFileSync(new URL('../.codex-plugin/plugin.json', import.meta.url), 'utf8'));
 const store = openStore(process.argv[2]);
 const failures = new Map();
+let service;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Short ticks keep the wait correct after the computer sleeps.
@@ -22,8 +25,13 @@ async function waitUntil(time) {
   }
 }
 
-async function send(codex, session, text) {
-  const result = await queueMessage(codex, session, text);
+// A closed terminal conversation is opened in the background so its messages still go out.
+// App conversations are not: the app could not show them while the service has them open.
+async function send(codex, session, text, origin) {
+  const resume = origin === 'cli';
+  if (resume) service ??= startService(codex);
+  await service;
+  const result = await queueMessage(codex, session, text, { resume });
   if (result.ok) failures.delete(session);
   else {
     failures.set(session, (failures.get(session) ?? 0) + 1);
@@ -36,6 +44,7 @@ async function send(codex, session, text) {
 async function deliver(codex, session) {
   if (store.isInterrupted(session)) {
     const { count, at } = store.attempts(session);
+    const origin = store.interruptedOrigin(session);
     if (count >= MAX_ATTEMPTS) {
       store.clearInterrupted(session);
       store.log(`stopped continuing ${session} after ${count} attempts without an answer`);
@@ -43,8 +52,8 @@ async function deliver(codex, session) {
       return true;
     } else if (store.clearInterrupted(session)) {
       const text = store.config().continueMessage || messages(store.config()).continue;
-      if (!(await send(codex, session, text))) {
-        store.markInterrupted(session);
+      if (!(await send(codex, session, text, origin))) {
+        store.markInterrupted(session, origin);
         return true;
       }
       store.addAttempt(session);
@@ -53,7 +62,7 @@ async function deliver(codex, session) {
   }
   for (const item of store.queued(session)) {
     if (!store.claim(item)) continue;
-    if (!(await send(codex, session, item.text))) {
+    if (!(await send(codex, session, item.text, item.origin))) {
       store.unclaim(item);
       return true;
     }
@@ -99,7 +108,7 @@ async function main() {
   const pending = () => store.sessions().some((s) => (failures.get(s) ?? 0) < MAX_FAILURES);
   // Checking again after unlocking catches a message saved at the last moment.
   do {
-    if (!store.lock()) return;
+    if (!store.lock(version)) return;
     try {
       await run();
     } finally {

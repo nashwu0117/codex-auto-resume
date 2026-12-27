@@ -37,6 +37,15 @@ test('waits while limited, then continues first and sends messages in order', as
   assert.equal(store.watcherAlive(), false);
 });
 
+test('closed terminal conversations are opened in the background, app ones are not', async (t) => {
+  const { codex, store, start, finished } = setup(t);
+  codex.usage(true);
+  store.markInterrupted('s1', 'cli'); store.enqueue('s1', 'one', 'cli'); store.enqueue('s2', 'two', 'app');
+  await finished(start());
+  assert.deepEqual(codex.sent(), [['s1', '繼續', 'resume'], ['s1', 'one', 'resume'], ['s2', 'two']]);
+  assert.equal(codex.serviceStarts(), 1);
+});
+
 test('credits alone are never spent by the watcher', async (t) => {
   const { codex, store, start } = setup(t);
   codex.usage(false, { credits: true });

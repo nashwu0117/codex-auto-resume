@@ -1,10 +1,10 @@
 // Entry point for every Codex hook event. Any failure here lets Codex carry on as usual.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findCodex, isInteractive, readUsage } from './codex.mjs';
+import { findCodex, hasPerson, originOf, readUsage } from './codex.mjs';
 import { messages, when } from './messages.mjs';
 import { openStore } from './store.mjs';
 
@@ -14,12 +14,23 @@ const FRESH = 30_000;
 const dataDir = process.env.PLUGIN_DATA
   || path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'plugins', 'data', 'codex-auto-resume');
 
-function startWatcher(store) {
-  if (store.watcherAlive()) return;
+// After an update the old watcher is replaced, so fixes take effect right away.
+async function stopOldWatcher(store, pid) {
+  const command = execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' });
+  if (!command.includes('watcher.mjs')) return;
+  process.kill(pid, 'SIGTERM');
+  for (let i = 0; i < 20 && store.watcherAlive(); i++) await new Promise((r) => setTimeout(r, 50));
+}
+
+async function startWatcher(store) {
+  const running = store.watcher();
+  if (running?.version === version) return;
+  if (running) await stopOldWatcher(store, running.pid);
   const script = fileURLToPath(new URL('./watcher.mjs', import.meta.url));
   spawn(process.execPath, [script, dataDir], { detached: true, stdio: 'ignore', cwd: os.homedir() }).unref();
 }
 
+const { version } = JSON.parse(fs.readFileSync(new URL('../.codex-plugin/plugin.json', import.meta.url), 'utf8'));
 const block = (reason) => process.stdout.write(JSON.stringify({ decision: 'block', reason }));
 
 // Repeated prompts within a few seconds reuse the last answer.
@@ -31,9 +42,21 @@ async function currentUsage(store, limit) {
   return usage;
 }
 
-async function onPrompt(store, event) {
+// Everything waiting in one conversation, in the order and numbering q:list shows.
+function waiting(store, session, text) {
+  const items = store.queued(session).map((item) => ({
+    line: item.text.trim().replace(/\s+/g, ' ').slice(0, 80),
+    remove: () => store.remove(item),
+  }));
+  if (store.isInterrupted(session)) {
+    items.unshift({ line: text.resume, remove: () => store.clearInterrupted(session) });
+  }
+  return items;
+}
+
+async function onPrompt(store, event, origin) {
   const session = event.session_id;
-  const command = event.prompt.trim().toLowerCase();
+  const command = event.prompt.trim().toLowerCase().replace('：', ':');
   const text = messages(store.config());
 
   if (command === 'q:clear') {
@@ -41,54 +64,64 @@ async function onPrompt(store, event) {
     return block(text.cleared(count, store.clearInterrupted(session)));
   }
   if (command === 'q:list') {
-    const lines = store.queued(session).map((item) => item.text.replace(/\s+/g, ' ').slice(0, 80));
-    if (store.isInterrupted(session)) lines.unshift(text.resume);
-    if (!lines.length) return block(text.empty);
-    const numbered = lines.map((line, i) => `${i + 1}. ${line}`).join('\n');
+    const items = waiting(store, session, text);
+    if (!items.length) return block(text.empty);
+    const numbered = items.map(({ line }, i) => `${i + 1}. ${line}`).join('\n');
     return block(`${text.list(when(text, store.limit()?.resetAt))}\n${numbered}`);
+  }
+
+  // Without a number it deletes the newest one, which is usually the typo.
+  const del = command.match(/^q:del(?:ete)?(?:\s*(\d+))?$/);
+  if (del) {
+    const items = waiting(store, session, text);
+    if (!items.length) return block(text.empty);
+    const number = Number(del[1] ?? items.length);
+    const item = items[number - 1];
+    return block(item?.remove() ? text.deleted(item.line) : text.noSuch(number));
   }
 
   const limit = store.limit();
   if (!limit || !command) return;
   const usage = await currentUsage(store, limit);
   if (usage.allowed === false && !usage.credits) {
-    store.enqueue(session, event.prompt);
-    startWatcher(store);
+    store.enqueue(session, event.prompt, origin);
+    await startWatcher(store);
     return block(text.held(store.queued(session).length, when(text, usage.resetAt)));
   }
   // The user is carrying on by hand, so there is nothing left to continue.
   store.clearInterrupted(session);
-  if (store.sessions().length) startWatcher(store);
+  if (store.sessions().length) await startWatcher(store);
   else if (usage.allowed) store.clearLimit();
 }
 
-function onModelRequest(store, event) {
+async function onModelRequest(store, event, origin) {
   const session = event.session_id;
   if (event.thread_id && event.thread_id !== session) return;
   if (event.status === 'completed') {
     store.clearInterrupted(session);
     store.resetAttempts(session);
   } else if (event.status === 'failed' && LIMIT_ERROR.test(event.error ?? '')) {
-    if (!isInteractive(event.transcript_path)) return;
-    if (store.config().autoContinue !== false) store.markInterrupted(session);
+    if (store.config().autoContinue !== false) store.markInterrupted(session, origin);
     store.setLimit({ hitAt: Date.now(), codex: findCodex() });
-    startWatcher(store);
+    await startWatcher(store);
   }
 }
 
 async function main() {
   const event = JSON.parse(fs.readFileSync(0, 'utf8'));
   if (event.agent_id) return;
+  const origin = originOf(event.transcript_path);
+  if (!hasPerson(origin)) return;
   const store = openStore(dataDir);
   switch (event.hook_event_name) {
     case 'SessionStart':
-      if (store.sessions().length) startWatcher(store);
+      if (store.sessions().length) await startWatcher(store);
       break;
     case 'UserPromptSubmit':
-      if (isInteractive(event.transcript_path)) await onPrompt(store, event);
+      await onPrompt(store, event, origin);
       break;
     case 'PostModelRequest':
-      onModelRequest(store, event);
+      await onModelRequest(store, event, origin);
       break;
   }
 }

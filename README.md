@@ -7,7 +7,7 @@ When Codex runs out of usage, you don't have to wait at your desk. This plugin c
 ```text
 › also add tests
 • Blocked by hook
-└ Queued (#1). Sends automatically around 23:45. Type q:list to view or q:clear to clear.
+└ Queued (#1). Sends automatically around 23:45. Type q:del to delete it or q:list to see all.
 ```
 
 "Blocked by hook" is Codex's own label. It means the plugin is holding your message.
@@ -39,9 +39,11 @@ Use Codex as usual. Once you are out of usage you can type:
 | Type | What it does |
 |---|---|
 | `q:list` | Shows the messages waiting in this conversation |
+| `q:del` | Deletes the newest one, for when you made a typo |
+| `q:del 2` | Deletes number 2 in `q:list` |
 | `q:clear` | Clears them and cancels the automatic continue |
 
-Neither uses any quota.
+None of these use any quota, and they work in both the CLI and the app.
 
 If you carry on by hand before the reset, or buy credits and do so, no automatic "Continue" is sent. The plugin never spends your credits on its own.
 
@@ -66,7 +68,7 @@ Set `autoContinue` to `false` to hold messages without continuing tasks. `langua
 ## Limits
 
 - Your computer must be on and awake. If it sleeps, messages go out after it wakes.
-- The conversation must be open. A closed one carries on the next time you open it.
+- App conversations must be open. A closed one carries on the next time you open it. CLI conversations go out even with the window closed, through Codex's background service.
 - Only text is held. Attach images again.
 - After a reboot, open Codex once so the plugin starts waiting again.
 - It stops after 3 automatic continues in a row that get no answer.

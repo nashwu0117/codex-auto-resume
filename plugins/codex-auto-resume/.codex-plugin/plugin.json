@@ -1,6 +1,6 @@
 {
   "name": "codex-auto-resume",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Continues your Codex tasks when your usage limit resets, and holds the messages you send until then.",
   "author": { "name": "nashwu0117" },
   "homepage": "https://github.com/nashwu0117/codex-auto-resume",

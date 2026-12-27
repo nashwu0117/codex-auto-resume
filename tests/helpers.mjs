@@ -27,7 +27,9 @@ const fs = require('fs'); const dir = ${JSON.stringify(dir)};
 if (process.argv[2] === 'queue') {
   if (fs.existsSync(dir + '/broken')) { console.error('no such thread'); process.exit(1); }
   const arg = (n) => process.argv.find((a) => a.startsWith('--' + n + '=')).slice(n.length + 3);
-  fs.appendFileSync(dir + '/sent.log', JSON.stringify([arg('thread'), arg('message')]) + '\\n');
+  fs.appendFileSync(dir + '/sent.log', JSON.stringify([arg('thread'), arg('message'), ...(process.argv.includes('--resume') ? ['resume'] : [])]) + '\\n');
+} else if (process.argv[3] === 'daemon') {
+  fs.appendFileSync(dir + '/service.log', '.');
 } else {
   fs.appendFileSync(dir + '/reads.log', '.');
   require('readline').createInterface({ input: process.stdin }).on('line', (l) => {
@@ -55,6 +57,7 @@ if (process.argv[2] === 'queue') {
     },
     breakQueue(on) { on ? fs.writeFileSync(path.join(dir, 'broken'), '') : fs.rmSync(path.join(dir, 'broken')); },
     sent: () => lines('sent.log').split('\n').filter(Boolean).map((l) => JSON.parse(l)),
+    serviceStarts: () => lines('service.log').length,
     reads: () => lines('reads.log').length,
   };
   codex.usage(false);

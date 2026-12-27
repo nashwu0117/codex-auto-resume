@@ -34,10 +34,10 @@ export function openStore(dir) {
     dir,
 
     // Messages held for a conversation, oldest first.
-    enqueue(session, text) {
+    enqueue(session, text, origin = 'app') {
       last = Math.max(Date.now(), last + 1);
       const name = `${last}-${process.pid}-${Math.random().toString(36).slice(2, 8)}.json`;
-      writeJson(path.join(queueDir(session), name), { text, at: last });
+      writeJson(path.join(queueDir(session), name), { text, origin, at: last });
     },
     queued(session) {
       return list(queueDir(session)).flatMap((name) => {
@@ -50,6 +50,12 @@ export function openStore(dir) {
       const n = store.queued(session).length;
       fs.rmSync(queueDir(session), { recursive: true, force: true });
       return n;
+    },
+
+    remove(item) {
+      if (!store.claim(item)) return false;
+      store.delivered(item);
+      return true;
     },
 
     // A claimed message is never sent twice, even if this process dies right after.
@@ -65,7 +71,8 @@ export function openStore(dir) {
     delivered(item) { fs.rmSync(at('sending', path.basename(item.file)), { force: true }); },
 
     // Conversations stopped in the middle of a task by the limit.
-    markInterrupted(session) { writeJson(interruptedFile(session), { at: Date.now() }); },
+    markInterrupted(session, origin = 'app') { writeJson(interruptedFile(session), { origin, at: Date.now() }); },
+    interruptedOrigin: (session) => readJson(interruptedFile(session))?.origin,
     clearInterrupted(session) {
       if (!fs.existsSync(interruptedFile(session))) return false;
       fs.rmSync(interruptedFile(session), { force: true });
@@ -94,15 +101,16 @@ export function openStore(dir) {
     config: () => readJson(at('config.json')) ?? {},
 
     // One watcher at a time; a lock left by a dead process is taken over.
-    watcherAlive() {
-      const pid = readJson(lockFile)?.pid;
-      return Boolean(pid) && alive(pid);
+    watcher() {
+      const lock = readJson(lockFile);
+      return lock?.pid && alive(lock.pid) ? lock : null;
     },
-    lock() {
+    watcherAlive: () => Boolean(store.watcher()),
+    lock(version) {
       fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
       for (let i = 0; i < 2; i++) {
         try {
-          fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid }), { flag: 'wx', mode: 0o600 });
+          fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, version }), { flag: 'wx', mode: 0o600 });
           return true;
         } catch (e) {
           if (e.code !== 'EEXIST') throw e;

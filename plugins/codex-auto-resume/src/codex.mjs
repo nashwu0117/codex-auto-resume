@@ -81,24 +81,38 @@ export function readUsage(codex, timeout = 10_000) {
   });
 }
 
-// Codex starts the message within seconds if the conversation is open,
-// otherwise the next time it is opened.
-export function queueMessage(codex, session, text) {
+// Codex starts the message within seconds if the conversation is open, otherwise the
+// next time it is opened. With resume, Codex's background service opens it right away;
+// if it is already open somewhere, Codex refuses that part and nothing is sent twice.
+export function queueMessage(codex, session, text, { resume = false } = {}) {
   return new Promise((resolve) => {
-    execFile(codex, ['queue', `--thread=${session}`, `--message=${text}`], { timeout: 60_000 }, (error, _out, stderr) => {
+    const args = ['queue', ...(resume ? ['--resume'] : []), `--thread=${session}`, `--message=${text}`];
+    execFile(codex, args, { timeout: 60_000 }, (error, _out, stderr) => {
       resolve(error ? { ok: false, error: (stderr || error.message).trim().slice(0, 300) } : { ok: true });
     });
   });
 }
 
-// `codex exec` and SDK runs have nobody typing, so they are left alone.
-export function isInteractive(transcript) {
+// The background service that terminal conversations already run in.
+export function startService(codex) {
+  return new Promise((resolve) => {
+    execFile(codex, ['app-server', 'daemon', 'start'], { timeout: 30_000 }, () => resolve());
+  });
+}
+
+// Who is behind a conversation: 'cli', 'app', 'script' (codex exec and the SDK, nobody is
+// typing) or 'hidden' (the app's own background requests, which are never saved to disk).
+export function originOf(transcript) {
+  if (!transcript) return 'hidden';
   let head = '';
   try {
     const fd = fs.openSync(transcript, 'r');
     const buffer = Buffer.alloc(16_384);
-    head = buffer.toString('utf8', 0, fs.readSync(fd, buffer, 0, buffer.length, 0));
+    head = buffer.toString('utf8', 0, fs.readSync(fd, buffer, 0, buffer.length, 0)).split('\n')[0];
     fs.closeSync(fd);
-  } catch { return true; }
-  return !/"originator":\s*"codex_(exec|sdk\w*)"|"source":\s*"exec"/.test(head.split('\n')[0]);
+  } catch { return 'app'; }
+  if (/"originator":\s*"codex_(exec|sdk\w*)"|"source":\s*"exec"/.test(head)) return 'script';
+  return /"originator":\s*"codex(-tui|_cli\w*)"/.test(head) ? 'cli' : 'app';
 }
+
+export const hasPerson = (origin) => origin === 'cli' || origin === 'app';

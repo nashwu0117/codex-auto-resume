@@ -68,7 +68,8 @@ Set `autoContinue` to `false` to hold messages without continuing tasks. `langua
 ## Limits
 
 - Your computer must be on and awake. If it sleeps, messages go out after it wakes.
-- App conversations must be open. A closed one carries on the next time you open it. CLI conversations go out even with the window closed, through Codex's background service.
+- Closed conversations also carry on. On macOS the app loads its own conversations in the background, and starts if it was closed. CLI ones run in Codex's background service. On Linux, a closed app conversation waits until you open it.
+- After a restart, the app may show "You're out of usage" and turn off its send button. The plugin cannot receive messages then. Messages held earlier are safe and still go out, even though the app no longer shows them.
 - Only text is held. Attach images again.
 - After a reboot, open Codex once so the plugin starts waiting again.
 - It stops after 3 automatic continues in a row that get no answer.

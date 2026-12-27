@@ -1,6 +1,6 @@
 // Waits in the background until usage is back, then delivers what was held.
 import fs from 'node:fs';
-import { findCodex, queueMessage, readUsage, startService } from './codex.mjs';
+import { findCodex, queueMessage, readUsage, startService, wakeApp } from './codex.mjs';
 import { messages } from './messages.mjs';
 import { openStore } from './store.mjs';
 
@@ -15,6 +15,7 @@ const MAX_FAILURES = 5;
 const { version } = JSON.parse(fs.readFileSync(new URL('../.codex-plugin/plugin.json', import.meta.url), 'utf8'));
 const store = openStore(process.argv[2]);
 const failures = new Map();
+const toWake = new Set();
 let service;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -25,15 +26,18 @@ async function waitUntil(time) {
   }
 }
 
-// A closed terminal conversation is opened in the background so its messages still go out.
-// App conversations are not: the app could not show them while the service has them open.
+// A closed terminal conversation is opened by the background service so its messages still go
+// out. App conversations are not: the app could not show them while the service has them open.
+// The app opens those itself, see wakeApp.
 async function send(codex, session, text, origin) {
   const resume = origin === 'cli';
   if (resume) service ??= startService(codex);
   await service;
   const result = await queueMessage(codex, session, text, { resume });
-  if (result.ok) failures.delete(session);
-  else {
+  if (result.ok) {
+    failures.delete(session);
+    if (!resume) toWake.add(session);
+  } else {
     failures.set(session, (failures.get(session) ?? 0) + 1);
     store.log(`could not deliver to ${session}: ${result.error}`);
   }
@@ -99,6 +103,7 @@ async function run() {
       for (const session of store.sessions()) {
         if ((failures.get(session) ?? 0) >= MAX_FAILURES) continue;
         if (await deliver(codex, session, asked)) waiting = true;
+        if (toWake.delete(session)) await wakeApp(session);
       }
       if (!waiting) return forget(hitAt);
       await waitUntil(Date.now() + RETRY);

@@ -9,7 +9,7 @@ import readline from 'node:readline';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { killWatcher, tmp, until, wait } from './helpers.mjs';
+import { killWatcher, opened, tmp, until, wait } from './helpers.mjs';
 
 const real = execFileSync('sh', ['-c', 'command -v codex'], { encoding: 'utf8' }).trim();
 // Set to e.g. "owner/repo --ref stable" to test a published version.
@@ -194,6 +194,32 @@ test('a closed terminal conversation still gets its messages', { timeout: 90_000
   await until(() => received(start).includes('held in terminal'), 40_000);
   assert.ok(received(start).includes('繼續'));
   assert.ok(!received(start).includes('typo'));
+});
+
+test('held messages survive restarting the app and go out without opening the conversation', { timeout: 90_000 }, async () => {
+  setLimited(false);
+  await until(() => !fs.existsSync(path.join(data, 'limit.json')), 20_000);
+  const before = await new Client().init();
+  const thread = await before.thread();
+  await before.say(thread, 'hello');
+  setLimited(true);
+  await before.say(thread, 'big job');
+  await before.say(thread, 'held in app');
+  before.child.kill();
+  await new Promise((r) => before.child.on('exit', r));
+  const after = await new Client().init();
+  const start = requests.length;
+  setLimited(false);
+  try {
+    // The same two calls the desktop app makes when it gets this link.
+    await until(() => opened().includes(`-g codex://threads/wake/${thread}`), 40_000);
+    assert.deepEqual(received(start).filter((t) => t === 'held in app'), []);
+    assert.notEqual((await after.call('thread/queue/list', { threadId: thread, limit: 1 })).data.length, 0);
+    await after.call('thread/resume', { threadId: thread });
+    await until(() => received(start).includes('held in app'), 20_000);
+    await wait(1000);
+    assert.deepEqual(received(start).filter((t) => t === 'held in app' || t === '繼續').sort(), ['held in app', '繼續'].sort());
+  } finally { after.child.kill(); }
 });
 
 test('hidden app requests are not held', { timeout: 30_000 }, async () => {

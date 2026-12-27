@@ -5,6 +5,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const plugin = fileURLToPath(new URL('../plugins/codex-auto-resume/', import.meta.url));
+// Tests must never reach the real desktop app, so its link opener is always a stand-in.
+const opener = fs.mkdtempSync(path.join(os.tmpdir(), 'car-'));
+const openLog = path.join(opener, 'open.log');
+process.env.CODEX_AUTO_RESUME_OPEN = path.join(opener, 'open');
+fs.writeFileSync(process.env.CODEX_AUTO_RESUME_OPEN, `#!/bin/sh\necho "$*" >> '${openLog}'\n`, { mode: 0o755 });
+export const opened = () => { try { return fs.readFileSync(openLog, 'utf8').split('\n').filter(Boolean); } catch { return []; } };
+
 export const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'car-'));
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 

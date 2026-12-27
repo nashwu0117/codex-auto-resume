@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { openStore } from '../plugins/codex-auto-resume/src/store.mjs';
-import { fakeCodex, killWatcher, plugin, tmp, until, wait } from './helpers.mjs';
+import { fakeCodex, killWatcher, opened, plugin, tmp, until, wait } from './helpers.mjs';
 
 function setup(t, env = {}) {
   const data = tmp();
@@ -37,12 +37,17 @@ test('waits while limited, then continues first and sends messages in order', as
   assert.equal(store.watcherAlive(), false);
 });
 
-test('closed terminal conversations are opened in the background, app ones are not', async (t) => {
+test('closed conversations are opened: terminal ones by the service, app ones by the app', async (t) => {
   const { codex, store, start, finished } = setup(t);
   codex.usage(true);
-  store.markInterrupted('s1', 'cli'); store.enqueue('s1', 'one', 'cli'); store.enqueue('s2', 'two', 'app');
+  store.markInterrupted('c1', 'cli'); store.enqueue('c1', 'one', 'cli');
+  store.markInterrupted('a1', 'app'); store.enqueue('a1', 'two', 'app');
   await finished(start());
-  assert.deepEqual(codex.sent(), [['s1', '繼續', 'resume'], ['s1', 'one', 'resume'], ['s2', 'two']]);
+  const sent = (session) => codex.sent().filter(([s]) => s === session);
+  assert.deepEqual(sent('c1'), [['c1', '繼續', 'resume'], ['c1', 'one', 'resume']]);
+  assert.deepEqual(sent('a1'), [['a1', '繼續'], ['a1', 'two']]);
+  // Once, after everything is queued, without bringing the app to the front.
+  assert.deepEqual(opened().filter((l) => /\/[ac]1$/.test(l)), ['-g codex://threads/wake/a1']);
   assert.equal(codex.serviceStarts(), 1);
 });
 

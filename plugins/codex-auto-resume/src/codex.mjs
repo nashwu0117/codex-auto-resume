@@ -93,6 +93,16 @@ export function queueMessage(codex, session, text, { resume = false } = {}) {
   });
 }
 
+// Asks the desktop app to load a conversation that has something queued, which starts it.
+// This is the app's own link for that. It opens the app if needed and stays in the background.
+export function wakeApp(session) {
+  const open = process.env.CODEX_AUTO_RESUME_OPEN || (process.platform === 'darwin' ? '/usr/bin/open' : null);
+  if (!open) return Promise.resolve();
+  return new Promise((resolve) => {
+    execFile(open, ['-g', `codex://threads/wake/${encodeURIComponent(session)}`], { timeout: 30_000 }, () => resolve());
+  });
+}
+
 // The background service that terminal conversations already run in.
 export function startService(codex) {
   return new Promise((resolve) => {

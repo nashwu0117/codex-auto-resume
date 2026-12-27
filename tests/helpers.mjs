@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -71,6 +71,7 @@ export function runHook(event, { data, codex, env = {} }) {
   });
 }
 
+// Matches on the private data folder, so only this test's own watcher is stopped.
 export function killWatcher(data) {
-  try { process.kill(JSON.parse(fs.readFileSync(path.join(data, 'watcher.lock'), 'utf8')).pid, 'SIGTERM'); } catch {}
+  try { execFileSync('pkill', ['-f', `watcher.mjs ${data}`]); } catch {}
 }

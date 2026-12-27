@@ -1,0 +1,87 @@
+# Codex Auto Resume
+
+[English](README.md)
+
+Codex 用量用完時，不用守在電腦前。這個插件會在用量恢復後，讓同一個對話自動繼續；等待期間你送出的訊息會先排隊，之後依序寄出。Codex CLI 和桌面 App 都能用，支援 macOS 和 Linux。
+
+```text
+› 順便補上測試
+• Blocked by hook
+└ 已排隊（第 1 則），預計 23:45 自動送出。輸入 q:list 查看，q:clear 清空。
+```
+
+「Blocked by hook」是 Codex 固定顯示的字樣，代表訊息已由插件保管。
+
+## 安裝
+
+需要 [Node.js](https://nodejs.org) 18 以上。
+
+```bash
+codex plugin marketplace add nashwu0117/codex-auto-resume --ref stable
+```
+
+```bash
+codex plugin add codex-auto-resume@codex-auto-resume
+```
+
+接著在終端機執行 `codex`，看到「Hooks need review」時檢查並信任這 3 個 hooks。核准後 CLI 和 App 都會生效；App 開著的話請重新啟動。
+
+只裝了 App、沒有 `codex` 指令時，把上面的 `codex` 換成：
+
+```text
+/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex
+```
+
+## 使用
+
+照常使用 Codex 就好。用量用完後可以輸入：
+
+| 輸入 | 作用 |
+|---|---|
+| `q:list` | 查看這個對話排隊中的訊息 |
+| `q:clear` | 清空排隊，並取消自動繼續 |
+
+這兩個指令不耗用量。
+
+如果你在恢復前自己接手，或購買了 credits，插件就不會再自動送「繼續」。它也不會自動花你的 credits。
+
+## 更新
+
+Codex 啟動時會自動下載新版。Codex 規定插件內容改變後必須重新核准，所以每次更新後會再出現一次「Hooks need review」；**核准之前插件不會運作**。
+
+## 設定（選用）
+
+在 `~/.codex/plugins/data/codex-auto-resume-codex-auto-resume/config.json` 建立：
+
+```json
+{
+  "autoContinue": true,
+  "continueMessage": "繼續",
+  "language": "zh"
+}
+```
+
+`autoContinue` 設為 `false` 就只排隊、不自動繼續。`language` 可用 `zh` 或 `en`。
+
+## 限制
+
+- 電腦要開機且醒著才會送出；睡眠時會等醒來再送。
+- 對話要開著。已關閉的對話，會等你下次打開才執行。
+- 排隊只保留文字，圖片附件需要重新附上。
+- 重新開機後，要再打開一次 Codex 才會繼續等待。
+- 同一對話連續自動繼續 3 次都沒有得到回應就會停止。
+- `codex exec`、SDK 和子代理不受影響。
+
+等待紀錄在上述資料夾的 `watcher.log`。所有資料都只存在你的電腦，插件不會傳送任何使用紀錄。
+
+## 移除
+
+```bash
+codex plugin remove codex-auto-resume@codex-auto-resume
+```
+
+## 免責聲明
+
+這是非官方的個人專案，與 OpenAI 無關。軟體按現況免費提供，不附任何保證，使用風險自負。自動繼續代表 Codex 會在你不在場時，以該對話原有的權限執行工作並消耗用量，請先確認權限設定。
+
+[MIT 授權](LICENSE)

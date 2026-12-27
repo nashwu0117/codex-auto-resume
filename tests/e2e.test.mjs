@@ -177,6 +177,8 @@ test('codex exec is never intercepted', { timeout: 60_000 }, async () => {
 
 test('a closed terminal conversation still gets its messages', { timeout: 90_000 }, async () => {
   setLimited(false);
+  // Let the previous test's watcher notice, so this conversation starts with usage.
+  await until(() => !fs.existsSync(path.join(data, 'limit.json')), 20_000);
   const terminal = await new Client().init('codex-tui');
   const thread = await terminal.thread();
   await terminal.say(thread, 'hello');

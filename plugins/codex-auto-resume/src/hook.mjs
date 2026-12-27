@@ -9,7 +9,7 @@ import { messages, when } from './messages.mjs';
 import { openStore } from './store.mjs';
 
 const LIMIT_ERROR = /hit your usage limit/i;
-const FRESH = 30_000;
+const FRESH = 5_000;
 
 const dataDir = process.env.PLUGIN_DATA
   || path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'plugins', 'data', 'codex-auto-resume');

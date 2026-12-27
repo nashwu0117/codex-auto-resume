@@ -1,0 +1,13 @@
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "sh \"${PLUGIN_ROOT}/hooks/run.sh\"", "timeout": 10 }] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "sh \"${PLUGIN_ROOT}/hooks/run.sh\"", "timeout": 20 }] }
+    ],
+    "PostModelRequest": [
+      { "hooks": [{ "type": "command", "command": "sh \"${PLUGIN_ROOT}/hooks/run.sh\"", "timeout": 10 }] }
+    ]
+  }
+}

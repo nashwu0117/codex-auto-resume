@@ -1,0 +1,11 @@
+{
+  "name": "codex-auto-resume",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "test": "node --test tests/store.test.mjs tests/codex.test.mjs tests/hook.test.mjs tests/watcher.test.mjs",
+    "test:e2e": "node --test tests/e2e.test.mjs"
+  }
+}

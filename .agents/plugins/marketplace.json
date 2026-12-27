@@ -1,0 +1,12 @@
+{
+  "name": "codex-auto-resume",
+  "interface": { "displayName": "Codex Auto Resume" },
+  "plugins": [
+    {
+      "name": "codex-auto-resume",
+      "source": { "source": "local", "path": "./plugins/codex-auto-resume" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

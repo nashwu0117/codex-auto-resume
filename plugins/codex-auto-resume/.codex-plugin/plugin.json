@@ -1,0 +1,20 @@
+{
+  "name": "codex-auto-resume",
+  "version": "0.1.0",
+  "description": "Continues your Codex tasks when your usage limit resets, and holds the messages you send until then.",
+  "author": { "name": "nashwu0117" },
+  "homepage": "https://github.com/nashwu0117/codex-auto-resume",
+  "repository": "https://github.com/nashwu0117/codex-auto-resume",
+  "license": "MIT",
+  "keywords": ["usage-limit", "queue", "auto-resume"],
+  "hooks": "./hooks/hooks.json",
+  "interface": {
+    "displayName": "Codex Auto Resume",
+    "shortDescription": "Continue automatically when your usage limit resets",
+    "longDescription": "When Codex stops at a usage limit, this plugin continues the same conversation after the limit resets. Messages you send while you are out of usage are held and sent in order. Unofficial; not affiliated with OpenAI.",
+    "developerName": "nashwu0117",
+    "category": "Productivity",
+    "capabilities": ["Interactive"],
+    "websiteURL": "https://github.com/nashwu0117/codex-auto-resume"
+  }
+}

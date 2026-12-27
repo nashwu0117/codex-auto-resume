@@ -32,7 +32,7 @@ const server = http.createServer((req, res) => {
   req.on('data', (d) => { body += d; }).on('end', () => {
     if (req.method !== 'POST') return res.writeHead(404).end();
     const users = JSON.parse(body).input.filter((i) => i.role === 'user');
-    requests.push({ text: users.at(-1)?.content.at(-1)?.text, limited });
+    requests.push({ thread: JSON.parse(body).prompt_cache_key, text: users.at(-1)?.content.at(-1)?.text, limited });
     if (limited) {
       const error = { type: 'usage_limit_reached', message: 'limit', plan_type: 'plus', resets_at: Math.floor(Date.now() / 1000) + 3600 };
       return res.writeHead(429, { 'content-type': 'application/json' }).end(JSON.stringify({ error }));
@@ -218,7 +218,9 @@ test('held messages survive restarting the app and go out without opening the co
     await after.call('thread/resume', { threadId: thread });
     await until(() => received(start).includes('held in app'), 20_000);
     await wait(1000);
-    assert.deepEqual(received(start).filter((t) => t === 'held in app' || t === '繼續').sort(), ['held in app', '繼續'].sort());
+    // Another conversation may be continued meanwhile, so only this one is counted.
+    const mine = requests.slice(start).filter((r) => r.thread === thread).map((r) => r.text);
+    assert.deepEqual(mine, ['繼續', 'held in app']);
   } finally { after.child.kill(); }
 });
 

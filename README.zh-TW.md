@@ -47,15 +47,24 @@ codex plugin add codex-auto-resume@codex-auto-resume
 
 如果你在恢復前自己接手，或購買了 credits，插件就不會再自動送「繼續」。它也不會自動花你的 credits。
 
-## 排隊視窗（macOS）
+## Codex App 的排隊輸入框（macOS）
 
-用量用完後，App 重新啟動時可能會停用送出按鈕，這時訊息送不到插件。「Codex Queue」是一個小視窗，可以選對話、輸入訊息排隊，也能查看和刪除，不必靠 App 的送出按鈕。先裝好插件，再執行：
+用量用完後，App 可能會停用送出按鈕，這時訊息送不到插件。「Codex Queue」會在 App 的輸入框上方放一個排隊用的輸入框。先裝好插件，再執行：
 
 ```bash
 sh ~/.codex/.tmp/marketplaces/codex-auto-resume/mac/install.sh
 ```
 
-它會在 `~/Applications` 建立 `Codex Queue.app`，可以拖到 Dock。視窗程式會跟著 Codex 下載的新版自動更新，不需要重新核准 hooks。要移除時，把這個 App 丟進垃圾桶即可。
+- 用量用完時自動出現，恢復後自動消失，切到別的 App 時會隱藏。
+- 輸入訊息按 Enter 就排隊，按 ✕ 刪除，按 − 先收起來。
+- macOS 會請你在「隱私權與安全性 → 輔助使用」允許 Codex Queue。它只用來對準 Codex 的輸入框，並選好你正在看的對話；不允許也能用，只是要自己選對話。
+- 想隨時叫出來，就打開 `~/Applications` 裡的 Codex Queue。
+
+它會在登入時自動啟動，下次啟動時會改用 Codex 已下載的新版，不需要重新核准 hooks。要移除時執行：
+
+```bash
+sh ~/.codex/.tmp/marketplaces/codex-auto-resume/mac/install.sh --remove
+```
 
 ## 更新
 
@@ -79,7 +88,7 @@ Codex 啟動時會自動下載新版。Codex 規定插件內容改變後必須�
 
 - 電腦要開機且醒著才會送出；睡眠時會等醒來再送。
 - 已關閉的對話也會繼續。在 macOS 上，App 會在背景載入自己的對話；App 沒開的話會自動啟動。CLI 的對話由 Codex 的背景服務執行。在 Linux 上，已關閉的 App 對話會等你下次打開才執行。
-- App 重新啟動後，可能會顯示「You're out of usage」並停用送出按鈕，這時插件收不到新訊息，macOS 可改用上面的排隊視窗。之前排好的訊息都還在，也會照常送出，只是 App 畫面上不再顯示。
+- App 重新啟動後，可能會顯示「You're out of usage」並停用送出按鈕，這時插件收不到新訊息，macOS 可改用上面的排隊輸入框。之前排好的訊息都還在，也會照常送出，只是 App 畫面上不再顯示。
 - 排隊只保留文字，圖片附件需要重新附上。
 - 重新開機後，要再打開一次 Codex 才會繼續等待。
 - 同一對話連續自動繼續 3 次都沒有得到回應就會停止。

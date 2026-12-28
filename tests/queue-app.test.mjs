@@ -82,6 +82,22 @@ test('replaces a watcher left over from an older version', async (t) => {
   assert.equal(old.signalCode, 'SIGTERM');
 });
 
+test('says whether usage is out, and lets the hook know', async (t) => {
+  const { codex, store, run } = setup(t);
+  assert.equal((await run(['state'])).limited, null);
+  assert.equal(store.limit(), null);
+  const out = await run(['state', 'usage']);
+  assert.equal(out.limited, true);
+  assert.match(out.when, /^預計 .*\d\d:\d\d $/);
+  assert.equal(store.limit().allowed, false);
+  codex.usage(false, { credits: true });
+  assert.equal((await run(['state', 'usage'])).limited, false);
+  codex.usage(null);
+  assert.equal((await run(['state', 'usage'])).limited, null);
+  codex.usage(true);
+  assert.equal((await run(['state', 'usage'])).limited, false);
+});
+
 test('ignores empty text and says when the plugin is missing', async (t) => {
   const { store, run } = setup(t);
   assert.deepEqual(await run(['add', 's1', '  \n']), { ok: false });

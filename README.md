@@ -47,15 +47,24 @@ None of these use any quota, and they work in both the CLI and the app.
 
 If you carry on by hand before the reset, or buy credits and do so, no automatic "Continue" is sent. The plugin never spends your credits on its own.
 
-## Queue window (macOS)
+## Queue box for the Codex app (macOS)
 
-Once usage is gone, the app may turn off its send button after a restart, so messages never reach the plugin. "Codex Queue" is a small window where you pick a conversation and queue a message anyway. It also shows what is waiting and lets you delete it. Install the plugin first, then run:
+Once usage is gone, the app may turn off its send button, so messages never reach the plugin. "Codex Queue" puts a box for queuing messages right above the app's own input box. Install the plugin first, then run:
 
 ```bash
 sh ~/.codex/.tmp/marketplaces/codex-auto-resume/mac/install.sh
 ```
 
-This puts `Codex Queue.app` in `~/Applications`; you can drag it to the Dock. The window updates along with the copy Codex downloads, without another hook review. To remove it, move the app to the Trash.
+- It appears when you run out of usage, disappears when usage is back, and hides while you use other apps.
+- Type a message and press Enter to queue it. ✕ deletes one, − hides the box for now.
+- macOS asks you to allow Codex Queue under Privacy & Security → Accessibility. It is only used to line up with Codex's input box and to pick the conversation you are looking at. Without it the box still works, but you pick the conversation yourself.
+- To bring it up at any time, open Codex Queue in `~/Applications`.
+
+It starts when you log in, and switches to the newest version Codex has downloaded the next time it starts, without another hook review. To remove it:
+
+```bash
+sh ~/.codex/.tmp/marketplaces/codex-auto-resume/mac/install.sh --remove
+```
 
 ## Updates
 
@@ -79,7 +88,7 @@ Set `autoContinue` to `false` to hold messages without continuing tasks. `langua
 
 - Your computer must be on and awake. If it sleeps, messages go out after it wakes.
 - Closed conversations also carry on. On macOS the app loads its own conversations in the background, and starts if it was closed. CLI ones run in Codex's background service. On Linux, a closed app conversation waits until you open it.
-- After a restart, the app may show "You're out of usage" and turn off its send button. The plugin cannot receive messages then; on macOS, use the queue window above. Messages held earlier are safe and still go out, even though the app no longer shows them.
+- After a restart, the app may show "You're out of usage" and turn off its send button. The plugin cannot receive messages then; on macOS, use the queue box above. Messages held earlier are safe and still go out, even though the app no longer shows them.
 - Only text is held. Attach images again.
 - After a reboot, open Codex once so the plugin starts waiting again.
 - It stops after 3 automatic continues in a row that get no answer.

@@ -1,6 +1,7 @@
-// What the Codex Queue window does behind the scenes. It uses the installed plugin's own code,
+// What the Codex Queue box does behind the scenes. It uses the installed plugin's own code,
 // so both always agree on how messages are stored. Prints one line of JSON.
-//   state                      conversations and everything waiting
+//   state [usage]              conversations and everything waiting; with usage, also asks
+//                              Codex whether you are out of usage right now
 //   add <conversation> <text>  hold a message
 //   remove <conversation> <id> delete one message, or the automatic continue ("resume")
 import { execFileSync, spawn } from 'node:child_process';
@@ -63,6 +64,7 @@ const short = (text, max) => {
 };
 
 async function run([command, session, value]) {
+  const wantsUsage = command === 'add' || session === 'usage';
   const root = installedPlugin();
   if (!root) return { error: 'plugin' };
   const load = (file) => import(pathToFileURL(path.join(root, 'src', file)));
@@ -80,13 +82,14 @@ async function run([command, session, value]) {
   const codex = findCodex(store.limit()?.codex);
   const [threads, usage] = await Promise.all([
     recentThreads(codex),
-    command === 'add' ? readUsage(codex) : null,
+    wantsUsage ? readUsage(codex) : null,
   ]);
+  // Lets the plugin hold messages typed elsewhere too, even if it never saw the limit itself.
+  if (usage?.allowed === false) store.setLimit({ hitAt: Date.now(), ...store.limit(), ...usage, codex, checkedAt: Date.now() });
 
   if (command === 'add') {
     if (!value?.trim()) return { ok: false };
     const thread = threads.find(({ id }) => id === session);
-    if (usage.allowed === false) store.setLimit({ hitAt: Date.now(), ...store.limit(), ...usage, codex, checkedAt: Date.now() });
     store.enqueue(session, value, thread?.path ? originOf(thread.path) : 'app');
     // Same rule as the plugin's hook: one watcher, and always the installed version.
     const { version } = JSON.parse(fs.readFileSync(path.join(root, '.codex-plugin', 'plugin.json'), 'utf8'));
@@ -106,15 +109,23 @@ async function run([command, session, value]) {
   const title = (id, thread) => short(known.get(id) || thread?.name || thread?.preview || id, 40);
   const conversations = threads
     .filter((thread) => hasPerson(originOf(thread.path)))
-    .map((thread) => ({ id: thread.id, title: title(thread.id, thread), folder: path.basename(thread.cwd || '') }));
+    .map((thread) => ({ id: thread.id, name: known.get(thread.id) || thread.name, title: title(thread.id, thread), folder: path.basename(thread.cwd || '') }));
   const waiting = store.sessions().flatMap((id) => {
     const thread = threads.find((t) => t.id === id);
     const items = store.queued(id).map((item) => ({ id: path.basename(item.file), text: short(item.text, 60) }));
     if (store.isInterrupted(id)) items.unshift({ id: 'resume', text: text.resume });
     return items.map((item) => ({ ...item, session: id, title: title(id, thread) }));
   });
-  const limit = store.limit();
-  return { zh: text === messages({ language: 'zh' }), conversations, waiting, when: limit?.resetAt > Date.now() ? when(text, limit.resetAt) : null };
+  const { resetAt = null } = store.limit() ?? {};
+  return {
+    zh: text === messages({ language: 'zh' }),
+    conversations,
+    waiting,
+    // null when Codex did not say; paid credits keep the app usable.
+    limited: typeof usage?.allowed === 'boolean' ? !usage.allowed && !usage.credits : null,
+    resetAt,
+    when: when(text, resetAt),
+  };
 }
 
 run(process.argv.slice(2)).then(

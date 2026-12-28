@@ -84,6 +84,23 @@ function codexQueue(folder) {
 
   let found = null; // from the last search: page, input, and whether Codex described its contents
   let searched = 0;
+  // Codex describes its contents only after being asked, about two seconds later, and forgets it
+  // when it restarts. Asking again too soon would start that wait over.
+  let described = null; // { pid, codex, since, asked }
+  function describe(codex, pid) {
+    if (!described || described.pid !== pid) {
+      found = null;
+      described = { pid, codex, since: now(), asked: 0 };
+    }
+    if ((found && found.readable) || now() - described.asked < 8000) return;
+    described.asked = now();
+    $.AXUIElementSetAttributeValue(codex, $('AXEnhancedUserInterface'), $(true));
+  }
+  function stopDescribing() {
+    if (described) $.AXUIElementSetAttributeValue(described.codex, $('AXEnhancedUserInterface'), $(false));
+    described = found = null;
+  }
+
   function search(window, bounds) {
     searched = now();
     const queue = [window];
@@ -93,7 +110,12 @@ function codexQueue(folder) {
     for (; queue.length && n < 4000; n++) {
       const element = queue.shift();
       const role = str(attribute(element, 'AXRole'));
-      if (role === 'AXWebArea') page = page || element;
+      if (role === 'AXWebArea') {
+        // Codex fills its window; anything narrower is a website in its built-in browser.
+        const at = frame(element);
+        if (at && at.w < bounds.w * 0.8) continue;
+        page = page || element;
+      }
       if (role === 'AXTextArea') {
         const at = frame(element);
         // Codex's input is the widest text box near the bottom of the window.
@@ -111,12 +133,14 @@ function codexQueue(folder) {
     const window = attribute(codex, 'AXFocusedWindow');
     const bounds = window && frame(window);
     if (!bounds || bounds.w < 500 || bounds.h < 300) return null;
+    describe(codex, pid);
     let at = found && found.input && frame(found.input);
-    if (!at && now() - searched > 3000) {
-      $.AXUIElementSetAttributeValue(codex, $('AXManualAccessibility'), $(true));
+    if (!at && now() - searched > (found && found.readable ? 3000 : 500)) {
       search(window, bounds);
       at = found.input && frame(found.input);
     }
+    // Wait for the exact place rather than showing up somewhere else first.
+    if (!at && !(found && found.readable) && now() - described.since < 6000) return null;
     // Settings and similar pages have no input box, so there is nothing to attach to.
     if (!at && found && found.readable) return null;
     const focused = attribute(codex, 'AXFocusedUIElement');
@@ -405,11 +429,13 @@ function codexQueue(folder) {
     const front = $.NSWorkspace.sharedWorkspace.frontmostApplication;
     if (front.isNil() || str(front.bundleIdentifier) !== CODEX) {
       if (panel.isVisible) panel.orderOut(null);
+      hidden = false; // put away only until you come back to Codex
       return;
     }
     if (due()) refresh();
     if (!(inUse() && !hidden) && now() > introUntil) {
       if (panel.isVisible) panel.orderOut(null);
+      if (!inUse()) stopDescribing();
       return;
     }
     const pid = Number(front.processIdentifier);

@@ -58,7 +58,7 @@ sh ~/.codex/.tmp/marketplaces/codex-auto-resume/mac/install.sh
 - It appears when you run out of usage, disappears when usage is back, and hides while you use other apps.
 - Press Enter to queue a message, or Shift+Enter for a new line. ✕ deletes one, − hides the box for now.
 - macOS asks you to allow Codex Queue under Privacy & Security → Accessibility. It is only used to line up with Codex's input box and to pick the conversation you are looking at. Without it the box still works, but you pick the conversation yourself.
-- To bring it back after hiding it, open Codex Queue in `~/Applications`.
+- To bring it back after hiding it, switch to another app and back to Codex, or open Codex Queue in `~/Applications`.
 
 It starts when you log in, and switches to the newest version Codex has downloaded the next time it starts, without another hook review. To remove it:
 

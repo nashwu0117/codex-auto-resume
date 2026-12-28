@@ -71,6 +71,32 @@ test('deletes exactly the chosen message', async (t) => {
   assert.deepEqual([...store.queued('s1'), ...store.queued('s2')].map((i) => i.text), ['keep', 'other']);
 });
 
+test('picks up waiting messages again after a restart, without Codex being opened', async (t) => {
+  const { codex, store, thread, run } = setup(t);
+  codex.threads([thread('s1', 'Codex Desktop')]);
+  await run(['state', 'usage']);
+  assert.equal(store.watcher(), null);
+  store.enqueue('s1', 'from before the restart', 'app');
+  await run(['state', 'usage']);
+  await until(() => store.watcher());
+  assert.deepEqual(codex.sent(), []);
+  codex.usage(true);
+  await until(() => codex.sent().length && !store.watcherAlive());
+  assert.deepEqual(codex.sent(), [['s1', 'from before the restart']]);
+});
+
+test('a program that got the old watcher number after a reboot is left alone', async (t) => {
+  const { data, store, run } = setup(t);
+  const other = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)']);
+  t.after(() => other.kill());
+  const { version } = JSON.parse(fs.readFileSync(path.join(plugin, '.codex-plugin/plugin.json'), 'utf8'));
+  fs.writeFileSync(path.join(data, 'watcher.lock'), JSON.stringify({ pid: other.pid, version }));
+  store.enqueue('s1', 'hi', 'app');
+  await run(['state', 'usage']);
+  await until(() => store.watcher() && store.watcher().pid !== other.pid);
+  assert.equal(other.exitCode ?? other.signalCode, null);
+});
+
 test('replaces a watcher left over from an older version', async (t) => {
   const { data, codex, store, thread, run } = setup(t);
   codex.threads([thread('s1', 'Codex Desktop')]);

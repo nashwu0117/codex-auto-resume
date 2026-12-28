@@ -90,7 +90,7 @@ Set `autoContinue` to `false` to hold messages without continuing tasks. `langua
 - Closed conversations also carry on. On macOS the app loads its own conversations in the background, and starts if it was closed. CLI ones run in Codex's background service. On Linux, a closed app conversation waits until you open it.
 - After a restart, the app may show "You're out of usage" and turn off its send button. The plugin cannot receive messages then; on macOS, use the queue box above. Messages held earlier are safe and still go out, even though the app no longer shows them.
 - Only text is held. Attach images again.
-- After a reboot, open Codex once so the plugin starts waiting again.
+- After a reboot, open Codex once so the plugin starts waiting again. With the macOS queue box installed, this happens by itself when you log in.
 - It stops after 3 automatic continues in a row that get no answer.
 - `codex exec`, the SDK and subagents are not affected.
 

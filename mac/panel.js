@@ -400,6 +400,8 @@ function codexQueue(folder) {
 
   function tick() {
     collect();
+    // Also while other apps are in front, so held messages are never left without a sender.
+    if ((state.waiting || []).length && now() - refreshed > 300000) refresh();
     const front = $.NSWorkspace.sharedWorkspace.frontmostApplication;
     if (front.isNil() || str(front.bundleIdentifier) !== CODEX) {
       if (panel.isVisible) panel.orderOut(null);

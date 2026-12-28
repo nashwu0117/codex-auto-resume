@@ -1,7 +1,8 @@
 // What the Codex Queue box does behind the scenes. It uses the installed plugin's own code,
 // so both always agree on how messages are stored. Prints one line of JSON.
 //   state [usage]              conversations and everything waiting; with usage, also asks
-//                              Codex whether you are out of usage right now
+//                              Codex whether you are out of usage right now, and makes
+//                              sure something is waiting to send what is held
 //   add <conversation> <text>  hold a message
 //   remove <conversation> <id> delete one message, or the automatic continue ("resume")
 import { execFileSync, spawn } from 'node:child_process';
@@ -63,6 +64,26 @@ const short = (text, max) => {
   return line.length > max ? `${line.slice(0, max)}…` : line;
 };
 
+// Same rule as the plugin's hook: one watcher, and always the installed version.
+async function keepWatching(store, root) {
+  const { version } = JSON.parse(fs.readFileSync(path.join(root, '.codex-plugin', 'plugin.json'), 'utf8'));
+  const running = store.watcher();
+  if (running) {
+    let command = '';
+    try { command = execFileSync('ps', ['-o', 'command=', '-p', String(running.pid)], { encoding: 'utf8' }); } catch {}
+    if (!command.includes('watcher.mjs')) {
+      // After a reboot the old number may belong to some other program. Leave that one alone.
+      fs.rmSync(path.join(data, 'watcher.lock'), { force: true });
+    } else if (running.version === version) {
+      return;
+    } else {
+      process.kill(running.pid, 'SIGTERM');
+      for (let i = 0; i < 40 && store.watcherAlive(); i++) await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+  spawn(process.execPath, [path.join(root, 'src', 'watcher.mjs'), data], { detached: true, stdio: 'ignore', cwd: os.homedir() }).unref();
+}
+
 async function run([command, session, value]) {
   const wantsUsage = command === 'add' || session === 'usage';
   const root = installedPlugin();
@@ -91,19 +112,12 @@ async function run([command, session, value]) {
     if (!value?.trim()) return { ok: false };
     const thread = threads.find(({ id }) => id === session);
     store.enqueue(session, value, thread?.path ? originOf(thread.path) : 'app');
-    // Same rule as the plugin's hook: one watcher, and always the installed version.
-    const { version } = JSON.parse(fs.readFileSync(path.join(root, '.codex-plugin', 'plugin.json'), 'utf8'));
-    const running = store.watcher();
-    if (running?.version !== version) {
-      const command = running && execFileSync('ps', ['-o', 'command=', '-p', String(running.pid)], { encoding: 'utf8' });
-      if (command?.includes('watcher.mjs')) {
-        process.kill(running.pid, 'SIGTERM');
-        for (let i = 0; i < 40 && store.watcherAlive(); i++) await new Promise((r) => setTimeout(r, 50));
-      }
-      spawn(process.execPath, [path.join(root, 'src', 'watcher.mjs'), data], { detached: true, stdio: 'ignore', cwd: os.homedir() }).unref();
-    }
+    await keepWatching(store, root);
     return { ok: true, when: usage.allowed ? null : when(text, usage.resetAt ?? store.limit()?.resetAt) };
   }
+
+  // The box asks at login, so messages held before a reboot go out without opening Codex.
+  if (session === 'usage' && store.sessions().length) await keepWatching(store, root);
 
   const known = names();
   const title = (id, thread) => short(known.get(id) || thread?.name || thread?.preview || id, 40);

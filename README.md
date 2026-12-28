@@ -49,16 +49,16 @@ If you carry on by hand before the reset, or buy credits and do so, no automatic
 
 ## Queue box for the Codex app (macOS)
 
-Once usage is gone, the app may turn off its send button, so messages never reach the plugin. "Codex Queue" puts a box for queuing messages right above the app's own input box. Install the plugin first, then run:
+Once usage is gone, the app may turn off its send button, so messages never reach the plugin. "Codex Queue" puts a working input box in its place, so you type and press Enter as usual. Install the plugin first, then run:
 
 ```bash
 sh ~/.codex/.tmp/marketplaces/codex-auto-resume/mac/install.sh
 ```
 
 - It appears when you run out of usage, disappears when usage is back, and hides while you use other apps.
-- Type a message and press Enter to queue it. ✕ deletes one, − hides the box for now.
+- Press Enter to queue a message, or Shift+Enter for a new line. ✕ deletes one, − hides the box for now.
 - macOS asks you to allow Codex Queue under Privacy & Security → Accessibility. It is only used to line up with Codex's input box and to pick the conversation you are looking at. Without it the box still works, but you pick the conversation yourself.
-- To bring it up at any time, open Codex Queue in `~/Applications`.
+- To bring it back after hiding it, open Codex Queue in `~/Applications`.
 
 It starts when you log in, and switches to the newest version Codex has downloaded the next time it starts, without another hook review. To remove it:
 

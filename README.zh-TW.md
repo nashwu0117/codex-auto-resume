@@ -49,16 +49,16 @@ codex plugin add codex-auto-resume@codex-auto-resume
 
 ## Codex App 的排隊輸入框（macOS）
 
-用量用完後，App 可能會停用送出按鈕，這時訊息送不到插件。「Codex Queue」會在 App 的輸入框上方放一個排隊用的輸入框。先裝好插件，再執行：
+用量用完後，App 可能會停用送出按鈕，這時訊息送不到插件。「Codex Queue」會在原本輸入框的位置，換上一個可以排隊的輸入框，用法和平常一樣。先裝好插件，再執行：
 
 ```bash
 sh ~/.codex/.tmp/marketplaces/codex-auto-resume/mac/install.sh
 ```
 
 - 用量用完時自動出現，恢復後自動消失，切到別的 App 時會隱藏。
-- 輸入訊息按 Enter 就排隊，按 ✕ 刪除，按 − 先收起來。
+- 輸入訊息按 Enter 就排隊，Shift+Enter 換行，按 ✕ 刪除，按 − 先收起來。
 - macOS 會請你在「隱私權與安全性 → 輔助使用」允許 Codex Queue。它只用來對準 Codex 的輸入框，並選好你正在看的對話；不允許也能用，只是要自己選對話。
-- 想隨時叫出來，就打開 `~/Applications` 裡的 Codex Queue。
+- 收起來後想再叫出來，就打開 `~/Applications` 裡的 Codex Queue。
 
 它會在登入時自動啟動，下次啟動時會改用 Codex 已下載的新版，不需要重新核准 hooks。要移除時執行：
 

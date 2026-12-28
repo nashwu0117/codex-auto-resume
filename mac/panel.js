@@ -1,4 +1,5 @@
-// The queue box that sits on top of Codex's own input box while you are out of usage.
+// While you are out of usage, this takes the place of Codex's own input box, which the app has
+// turned off: type and press Enter as usual, and the message waits until usage is back.
 // JavaScript for Automation, run by the small background app that install.sh makes.
 // `folder` is where this file and queue.sh are.
 function codexQueue(folder) {
@@ -10,8 +11,9 @@ function codexQueue(folder) {
 
   const CODEX = 'com.openai.codex';
   const TICK = 0.25;
-  const ROWS = 4;
-  const PAD = 12;
+  const ROWS = 3;
+  const PAD = 13;
+  const FOOT = 44; // the row of controls under the text in Codex's input box
   const now = () => Date.now();
   const str = (value) => (value ? ObjC.unwrap(value) : undefined);
 
@@ -21,14 +23,18 @@ function codexQueue(folder) {
 
   const TEXT = {
     zh: {
-      reset: (when) => `用量用完，${when}自動送出`, later: '用量恢復後', open: '目前有用量，會馬上送出',
+      reset: (when) => `用量用完，${when}自動送出`, later: '用量恢復後',
+      open: '目前有用量，請直接使用 Codex。用量用完時，這裡會自動變成可以排隊的輸入框。',
+      back: '用量恢復了，按 Enter 會馬上送出',
       hint: '輸入訊息，按 Enter 排隊', choose: '選擇對話…', chooseFirst: '請先選擇對話',
       more: (n) => `前面還有 ${n} 則`, saving: '排隊中…', failed: '沒有排成功，請再按一次 Enter',
       hide: '先收起來', remove: '刪除',
       errors: { node: '需要 Node.js 18 以上：nodejs.org', plugin: '找不到 codex-auto-resume 插件，請先安裝' },
     },
     en: {
-      reset: (when) => `Out of usage. Sends ${when}`, later: 'when your usage resets', open: 'You have usage, so this sends right away',
+      reset: (when) => `Out of usage. Sends ${when}`, later: 'when your usage resets',
+      open: 'You have usage, so just use Codex. When you run out, this becomes a box for queuing messages.',
+      back: 'Usage is back, so Enter sends this right away',
       hint: 'Type a message and press Enter to queue it', choose: 'Choose a conversation…', chooseFirst: 'Choose a conversation first',
       more: (n) => `${n} earlier`, saving: 'Saving…', failed: 'That was not saved. Press Enter again',
       hide: 'Hide for now', remove: 'Delete',
@@ -59,7 +65,7 @@ function codexQueue(folder) {
     }
   }
 
-  let forced = false; // opened by hand while there is usage left
+  let introUntil = 0; // opened by hand: says what this is for a few seconds
 
   // ---- where Codex is, and which conversation it shows ----
   const attribute = (element, name) => {
@@ -112,8 +118,11 @@ function codexQueue(folder) {
       at = found.input && frame(found.input);
     }
     // Settings and similar pages have no input box, so there is nothing to attach to.
-    if (!at && found && found.readable && !forced) return null;
-    return { bounds, input: at, title: found && found.page ? str(attribute(found.page, 'AXTitle')) : undefined };
+    if (!at && found && found.readable) return null;
+    const focused = attribute(codex, 'AXFocusedUIElement');
+    const typing = Boolean(at && focused && str(attribute(focused, 'AXRole')) === 'AXTextArea'
+      && JSON.stringify(frame(focused)) === JSON.stringify(at));
+    return { bounds, input: at, typing, title: found && found.page ? str(attribute(found.page, 'AXTitle')) : undefined };
   }
 
   // Without the Accessibility permission only the window's outline is known.
@@ -149,8 +158,19 @@ function codexQueue(folder) {
       'tick:': action(() => tick()),
       'send:': action(() => send()),
       'pick:': action(() => pick()),
-      'hide:': action(() => { hidden = true; forced = false; panel.orderOut(null); }),
+      'hide:': action(() => { hidden = true; introUntil = 0; panel.orderOut(null); }),
       'remove:': action((sender) => remove(rows[Number(sender.tag)])),
+      // Shift+Enter starts a new line, as in Codex.
+      'control:textView:doCommandBySelector:': {
+        types: ['bool', ['id', 'id', 'selector']],
+        implementation(control, editor, command) {
+          const event = $.NSApp.currentEvent;
+          const shift = !event.isNil() && (Number(event.modifierFlags) & (1 << 17));
+          if (!shift || !/^insert(Newline|LineBreak):$/.test(String(command))) return false;
+          editor.insertNewlineIgnoringFieldEditor(null);
+          return true;
+        },
+      },
     },
   });
   const actions = $.CodexQueueActions.alloc.init;
@@ -185,10 +205,9 @@ function codexQueue(folder) {
   const box = $.NSBox.alloc.initWithFrame(rect(0, 0, 720, 96));
   box.boxType = 4;
   box.titlePosition = 0;
-  box.cornerRadius = 18;
+  box.cornerRadius = 20;
   box.borderWidth = 1;
   box.borderColor = $.NSColor.separatorColor;
-  box.fillColor = $.NSColor.windowBackgroundColor;
   box.contentViewMargins = $.NSMakeSize(0, 0);
   panel.contentView = box;
   const content = box.contentView;
@@ -196,17 +215,26 @@ function codexQueue(folder) {
   const status = label(12, $.NSColor.secondaryLabelColor);
   const popup = $.NSPopUpButton.alloc.initWithFramePullsDown(rect(0, 0, 200, 24), false);
   popup.controlSize = 1;
+  popup.bordered = false;
   popup.font = $.NSFont.systemFontOfSize(12);
   popup.target = actions;
   popup.action = 'pick:';
   const hide = button('minus', t.hide, 'hide:');
-  const field = $.NSTextField.alloc.initWithFrame(rect(0, 0, 200, 28));
+  const field = $.NSTextField.alloc.initWithFrame(rect(0, 0, 200, 20));
   field.font = $.NSFont.systemFontOfSize(14);
-  field.bezelStyle = 1;
+  field.bezeled = false;
+  field.drawsBackground = false;
+  field.focusRingType = 1;
   field.cell.sendsActionOnEndEditing = false;
-  field.cell.scrollable = true;
+  field.cell.wraps = true;
+  field.cell.scrollable = false;
   field.target = actions;
   field.action = 'send:';
+  field.delegate = actions;
+  // Measures what is being typed without disturbing the field, or a half-typed Chinese word.
+  const measure = $.NSTextFieldCell.alloc.initTextCell('');
+  measure.font = field.font;
+  measure.wraps = true;
   [status, popup, hide, field].forEach((view) => content.addSubview(view));
   const lines = Array.from({ length: ROWS }, (_, i) => {
     const text = label(12, $.NSColor.labelColor);
@@ -270,49 +298,70 @@ function codexQueue(folder) {
     if (Number(popup.indexOfSelectedItem) !== index) popup.selectItemAtIndex(index);
   }
 
+  const typedText = () => {
+    const editor = field.currentEditor;
+    return str(editor.isNil() ? field.stringValue : editor.string);
+  };
+  // Stays until a message you had started is sent, even if usage comes back meanwhile.
+  const inUse = () => limited || Boolean(typedText().trim());
+
+  // Covers exactly Codex's input box. Only what does not fit there, such as waiting messages or
+  // more lines of text, grows upwards.
   function draw({ bounds, input }) {
-    const waiting = state.waiting || [];
+    const all = state.waiting || [];
+    const waiting = !inUse() ? [] : chosen ? all.filter((item) => item.session === chosen) : all;
     rows = waiting.slice(-ROWS); // the newest, where a typo most likely is
     const extra = waiting.length - rows.length;
-    const height = PAD * 2 + 24 + 6 + 28 + (rows.length ? 6 : 0) + rows.length * 22 + (extra ? 20 : 0);
-    const width = input ? input.w + 26 : Math.min(760, bounds.w - 40);
-    const x = input ? input.x - 13 : bounds.x + (bounds.w - width) / 2;
-    const bottom = input ? input.y - 20 : bounds.y + bounds.h - 130;
+    const width = input ? input.w + PAD * 2 : Math.min(740, bounds.w - 40);
+    const inner = width - PAD * 2;
+    const x = input ? input.x - PAD : bounds.x + (bounds.w - width) / 2;
+    const bottom = input ? input.y + input.h + FOOT : bounds.y + bounds.h - 16;
+    measure.stringValue = typedText();
+    const typed = Number(measure.cellSizeForBounds(rect(0, 0, inner, 10000)).height);
+    const text = Math.max(input ? input.h : 40, Math.min(typed, 160));
+    const list = rows.length * 24 + (extra ? 20 : 0) + (rows.length ? 8 : 0);
+    const height = PAD + list + text + FOOT;
     if (note && now() > note.until) note = null;
     const about = state.error ? t.errors[state.error] || state.error
       : note ? note.text
-      : limited ? t.reset(state.when || t.later) : t.open;
+      : limited ? t.reset(state.when || t.later) : inUse() ? t.back : t.open;
+    // The conversation on screen needs no menu; it is only for when that is not known.
+    const menuShown = inUse() && (!title || !chosen || title !== (state.conversations.find((c) => c.id === chosen) || {}).name);
+    const dark = /Dark/.test(str(panel.effectiveAppearance.name));
 
-    const key = JSON.stringify([x, bottom, width, height, about, rows, extra]);
+    const key = JSON.stringify([x, bottom, width, height, about, rows, extra, menuShown, dark, inUse()]);
     if (key === drawn) return;
     drawn = key;
+    box.fillColor = dark ? $.NSColor.colorWithSRGBRedGreenBlueAlpha(0.18, 0.18, 0.18, 1) : $.NSColor.whiteColor;
     // Cocoa counts from the bottom of the main screen, Accessibility from its top.
     const screen = $.NSScreen.screens.objectAtIndex(0).frame.size.height;
     panel.setFrameDisplay(rect(x, screen - bottom, width, height), true);
-    const inner = width - PAD * 2;
-    let y = height - PAD - 24;
-    const menuWidth = Math.min(300, inner * 0.45);
-    status.stringValue = about;
-    status.frame = rect(PAD + 4, y + 3, inner - menuWidth - 40, 17);
-    popup.frame = rect(PAD + inner - menuWidth - 28, y, menuWidth, 24);
-    hide.frame = rect(PAD + inner - 22, y + 1, 22, 22);
-    y -= 6 + 28;
-    field.frame = rect(PAD, y, inner, 28);
-    y -= 6;
-    lines.forEach(({ text, cross }, i) => {
+    let y = height - PAD + 3;
+    more.hidden = !extra;
+    if (extra) {
+      y -= 20;
+      more.stringValue = t.more(extra);
+      more.frame = rect(PAD, y, inner, 17);
+    }
+    lines.forEach(({ text: line, cross }, i) => {
       const item = rows[i];
-      text.hidden = !item;
+      line.hidden = !item;
       cross.hidden = !item;
       if (!item) return;
-      y -= 22;
-      text.stringValue = `${extra + i + 1}. ${item.title}：${item.text}`;
-      text.toolTip = text.stringValue;
-      text.frame = rect(PAD + 4, y + 2, inner - 40, 17);
+      y -= 24;
+      line.stringValue = `${extra + i + 1}. ${chosen ? '' : `${item.title}：`}${item.text}`;
+      line.toolTip = line.stringValue;
+      line.frame = rect(PAD, y + 3, inner - 34, 17);
       cross.frame = rect(PAD + inner - 22, y, 22, 22);
     });
-    more.hidden = !extra;
-    more.stringValue = t.more(extra);
-    more.frame = rect(PAD + 4, y - 20, inner, 17);
+    field.hidden = !inUse();
+    field.frame = rect(PAD - 2, FOOT, inner + 4, text);
+    const menuWidth = menuShown ? Math.min(280, inner * 0.45) : 0;
+    status.stringValue = about;
+    status.frame = rect(PAD, 14, inner - menuWidth - 34, 17);
+    popup.hidden = !menuShown;
+    popup.frame = rect(PAD + inner - menuWidth - 28, 10, menuWidth, 24);
+    hide.frame = rect(PAD + inner - 22, 11, 22, 22);
   }
 
   // ---- keeping up to date ----
@@ -357,7 +406,7 @@ function codexQueue(folder) {
       return;
     }
     if (due()) refresh();
-    if (!(limited && !hidden) && !forced) {
+    if (!(inUse() && !hidden) && now() > introUntil) {
       if (panel.isVisible) panel.orderOut(null);
       return;
     }
@@ -367,6 +416,11 @@ function codexQueue(folder) {
     follow(place.title);
     draw(place);
     if (!panel.isVisible) panel.orderFrontRegardless;
+    // The cursor is in the input box underneath, so typing belongs here.
+    if (inUse() && place.typing && !panel.isKeyWindow) {
+      panel.makeKeyWindow;
+      if (field.currentEditor.isNil()) panel.makeFirstResponder(field);
+    }
   }
 
   const askPermission = () => $.AXIsProcessTrustedWithOptions($({ AXTrustedCheckOptionPrompt: true }));
@@ -382,10 +436,10 @@ function codexQueue(folder) {
       timer = $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(TICK, actions, 'tick:', null, true);
       refresh();
     },
-    // Opening the app by hand shows the box in Codex even while there is usage left.
+    // Opening the app by hand brings a hidden box back, or says what it is for.
     reopen() {
       askPermission();
-      forced = true;
+      introUntil = now() + 6000;
       hidden = false;
       refresh();
       // macOS ignores a background app that asks to bring another one forward; `open` may.

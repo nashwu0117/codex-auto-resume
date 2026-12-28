@@ -388,7 +388,8 @@ function codexQueue(folder) {
       forced = true;
       hidden = false;
       refresh();
-      $.NSWorkspace.sharedWorkspace.launchAppWithBundleIdentifierOptionsAdditionalEventParamDescriptorLaunchIdentifier(CODEX, 0, null, null);
+      // macOS ignores a background app that asks to bring another one forward; `open` may.
+      $.NSTask.launchedTaskWithLaunchPathArguments('/usr/bin/open', $(['-b', CODEX]));
     },
   };
 }
